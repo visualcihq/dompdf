@@ -1,0 +1,42 @@
+# Runs the output tests and sends the PDFs they make to VisualCI, which
+# renders each page, compares it with the approved version and shows what
+# changed for review.
+name: VisualCI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  output-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: exif,json,mbstring,dom,gd
+      - uses: ramsey/composer-install@v3
+      - name: Install Ghostscript
+        run: |
+          sudo apt-get update
+          sudo apt-get install ghostscript
+      - name: Output tests
+        env:
+          VISUALCI_OUT: ${{ github.workspace }}/visualci-out
+        # VisualCI judges the PDFs, so an output that differs from its
+        # reference doesn't stop them being sent
+        run: vendor/bin/phpunit --group OutputTest || echo "Some output tests differ from their reference PDFs"
+      - run: find visualci-out -name '*.pdf' | sort
+      - uses: DocSpring/visualci/clients/github-action@v0.2.32
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-out
